@@ -1,0 +1,28 @@
+{
+  "name": "resqlink",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multi-tenant emergency reporting and police dispatch platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @resqlink/api\" \"npm run dev -w @resqlink/web\"",
+    "dev:api": "npm run dev -w @resqlink/api",
+    "dev:web": "npm run dev -w @resqlink/web",
+    "build": "npm run build -w @resqlink/api && npm run build -w @resqlink/web",
+    "typecheck": "npm run typecheck -w @resqlink/shared && npm run typecheck -w @resqlink/api && npm run typecheck -w @resqlink/web",
+    "lint": "npm run typecheck",
+    "test": "npm run test -w @resqlink/api",
+    "db:generate": "npm run db:generate -w @resqlink/api",
+    "db:migrate": "npm run db:migrate -w @resqlink/api",
+    "db:seed": "npm run db:seed -w @resqlink/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

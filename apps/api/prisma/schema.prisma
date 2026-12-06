@@ -1,0 +1,607 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Geography columns are written with raw SQL. Prisma Client does not read Unsupported fields.
+
+enum TenantStatus {
+  active
+  suspended
+  trial
+
+  @@map("tenant_status")
+}
+
+enum UserStatus {
+  active
+  disabled
+  invited
+
+  @@map("user_status")
+}
+
+enum CommandType {
+  state
+  area
+  division
+
+  @@map("command_type")
+}
+
+enum StationStatus {
+  active
+  inactive
+
+  @@map("station_status")
+}
+
+enum UnitType {
+  patrol
+  rapid_response
+  motorcycle
+  foot
+  ambulance_liaison
+
+  @@map("unit_type")
+}
+
+enum UnitStatus {
+  available
+  dispatched
+  en_route
+  on_scene
+  busy
+  offline
+  unavailable
+
+  @@map("unit_status")
+}
+
+enum IncidentCategory {
+  sos
+  crime
+  medical
+  accident
+  fire
+  other
+  kidnapping
+  armed_robbery
+  assault
+  domestic_violence
+  suspicious_activity
+  terrorist_threat
+  road_emergency
+  missing_person
+  medical_emergency
+  other_security_threat
+
+  @@map("incident_category")
+}
+
+enum IncidentSeverity {
+  critical
+  high
+  medium
+  low
+
+  @@map("incident_severity")
+}
+
+enum IncidentStatus {
+  reported
+  acknowledged
+  dispatched
+  en_route
+  on_scene
+  resolved
+  cancelled
+  escalated
+
+  @@map("incident_status")
+}
+
+enum AssignmentStatus {
+  assigned
+  accepted
+  declined
+  completed
+  cancelled
+
+  @@map("assignment_status")
+}
+
+enum NotificationChannel {
+  in_app
+  sms
+  web_push
+  sms_simulated
+  email_simulated
+
+  @@map("notification_channel")
+}
+
+enum NotificationDeliveryStatus {
+  queued
+  published
+  failed
+
+  @@map("notification_delivery_status")
+}
+
+model Tenant {
+  id        String       @id @default(uuid()) @db.Uuid
+  slug      String       @unique
+  name      String
+  status    TenantStatus @default(trial)
+  region    String
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  settings       TenantSettings?
+  users          User[]
+  userRoles      UserRole[]
+  commands       PoliceCommand[]
+  stations       PoliceStation[]
+  units          ResponseUnit[]
+  incidents      Incident[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  contacts       EmergencyContact[]
+
+  @@map("tenants")
+}
+
+model TenantSettings {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @unique @map("tenant_id") @db.Uuid
+  simulationMode      Boolean  @default(true) @map("simulation_mode")
+  sosEnabled          Boolean  @default(true) @map("sos_enabled")
+  autoDispatchEnabled Boolean  @default(false) @map("auto_dispatch_enabled")
+  escalationMinutes   Int      @default(5) @map("escalation_minutes")
+  mapCenterLat        Float    @default(6.5244) @map("map_center_lat")
+  mapCenterLng        Float    @default(3.3792) @map("map_center_lng")
+  supportPhone        String?  @map("support_phone")
+  brandingName        String?  @map("branding_name")
+  contractStatus      String   @default("trial") @map("contract_status")
+  contractReference   String?  @map("contract_reference")
+  contractStartsOn    DateTime? @map("contract_starts_on") @db.Timestamptz(3)
+  contractEndsOn      DateTime? @map("contract_ends_on") @db.Timestamptz(3)
+  contractNotes       String?  @map("contract_notes")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_settings")
+}
+
+model Role {
+  key         String @id
+  name        String
+  description String
+  scope       String
+
+  permissions RolePermission[]
+  users       User[]
+  userRoles   UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  key         String @id
+  description String
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleKey       String @map("role_key")
+  permissionKey String @map("permission_key")
+
+  role       Role       @relation(fields: [roleKey], references: [key], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionKey], references: [key], onDelete: Cascade)
+
+  @@id([roleKey, permissionKey])
+  @@map("role_permissions")
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  tenantId     String?    @map("tenant_id") @db.Uuid
+  roleKey      String     @map("role_key")
+  commandId    String?    @map("command_id") @db.Uuid
+  stationId    String?    @map("station_id") @db.Uuid
+  unitId       String?    @map("unit_id") @db.Uuid
+  email        String     @unique
+  passwordHash String     @map("password_hash")
+  fullName     String     @map("full_name")
+  phone        String?
+  status       UserStatus @default(active)
+  lastLoginAt  DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime?  @map("deleted_at") @db.Timestamptz(3)
+
+  tenant              Tenant?                 @relation(fields: [tenantId], references: [id])
+  role                Role                    @relation(fields: [roleKey], references: [key])
+  command             PoliceCommand?          @relation(fields: [commandId], references: [id])
+  station             PoliceStation?          @relation(fields: [stationId], references: [id])
+  unit                ResponseUnit?           @relation(fields: [unitId], references: [id])
+  userRoles           UserRole[]
+  refreshSessions     RefreshSession[]
+  passwordResets      PasswordReset[]
+  reportedIncidents   Incident[]              @relation("IncidentReporter")
+  statusChanges       IncidentStatusHistory[]
+  assignmentsReceived IncidentAssignment[]    @relation("AssignmentOfficer")
+  assignmentsMade     IncidentAssignment[]    @relation("AssignmentAssigner")
+  locationUpdates     CitizenLocationUpdate[]
+  incidentNotes       IncidentNote[]
+  notifications       Notification[]
+  pushSubscriptions   PushSubscription[]
+  auditLogs           AuditLog[]
+  emergencyContacts   EmergencyContact[]
+
+  @@index([tenantId, roleKey])
+  @@index([stationId])
+  @@index([unitId])
+  @@index([commandId])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model UserRole {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  roleKey   String    @map("role_key")
+  tenantId  String?   @map("tenant_id") @db.Uuid
+  commandId String?   @map("command_id") @db.Uuid
+  stationId String?   @map("station_id") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role    Role           @relation(fields: [roleKey], references: [key])
+  tenant  Tenant?        @relation(fields: [tenantId], references: [id])
+  command PoliceCommand? @relation(fields: [commandId], references: [id])
+
+  @@unique([userId, roleKey])
+  @@index([tenantId, roleKey])
+  @@map("user_roles")
+}
+
+model PasswordReset {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_resets")
+}
+
+model RefreshSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  userAgent    String?   @map("user_agent")
+  ip           String?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_sessions")
+}
+
+model PoliceCommand {
+  id        String      @id @default(uuid()) @db.Uuid
+  tenantId  String      @map("tenant_id") @db.Uuid
+  parentId  String?     @map("parent_id") @db.Uuid
+  name      String
+  code      String
+  type      CommandType
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant    Tenant          @relation(fields: [tenantId], references: [id])
+  parent    PoliceCommand?  @relation("CommandHierarchy", fields: [parentId], references: [id])
+  children  PoliceCommand[] @relation("CommandHierarchy")
+  stations  PoliceStation[]
+  users     User[]
+  userRoles UserRole[]
+  incidents Incident[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("police_commands")
+}
+
+model PoliceStation {
+  id          String        @id @default(uuid()) @db.Uuid
+  tenantId    String        @map("tenant_id") @db.Uuid
+  commandId   String        @map("command_id") @db.Uuid
+  name        String
+  code        String
+  address     String
+  phone       String?
+  latitude    Float
+  longitude   Float
+  geom        Unsupported("geography(Point,4326)")?
+  jurisdictionRadiusMeters Int @default(5000) @map("jurisdiction_radius_meters")
+  routingStrategy String @default("gps_availability") @map("routing_strategy")
+  status      StationStatus @default(active)
+  isSimulated Boolean       @default(true) @map("is_simulated")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id])
+  command   PoliceCommand  @relation(fields: [commandId], references: [id])
+  users     User[]
+  units     ResponseUnit[]
+  incidents Incident[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+  @@index([commandId])
+  @@map("police_stations")
+}
+
+model ResponseUnit {
+  id             String     @id @default(uuid()) @db.Uuid
+  tenantId       String     @map("tenant_id") @db.Uuid
+  stationId      String     @map("station_id") @db.Uuid
+  callSign       String     @map("call_sign")
+  type           UnitType
+  status         UnitStatus @default(available)
+  latitude       Float?
+  longitude      Float?
+  geom           Unsupported("geography(Point,4326)")?
+  lastLocationAt DateTime?  @map("last_location_at") @db.Timestamptz(3)
+  shiftLabel     String?    @map("shift_label")
+  isSimulated    Boolean    @default(true) @map("is_simulated")
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?  @map("deleted_at") @db.Timestamptz(3)
+
+  tenant            Tenant               @relation(fields: [tenantId], references: [id])
+  station           PoliceStation        @relation(fields: [stationId], references: [id])
+  officers          User[]
+  assignments       IncidentAssignment[]
+  currentIncidents  Incident[]           @relation("IncidentCurrentUnit")
+
+  @@unique([tenantId, callSign])
+  @@index([tenantId, status])
+  @@index([stationId])
+  @@map("response_units")
+}
+
+model Incident {
+  id                 String           @id @default(uuid()) @db.Uuid
+  tenantId           String           @map("tenant_id") @db.Uuid
+  commandId          String?          @map("command_id") @db.Uuid
+  stationId          String?          @map("station_id") @db.Uuid
+  currentUnitId      String?          @map("current_unit_id") @db.Uuid
+  reporterUserId     String?          @map("reporter_user_id") @db.Uuid
+  reference          String           @unique
+  clientRequestId    String?          @unique @map("client_request_id")
+  trackingTokenHash  String?          @unique @map("tracking_token_hash")
+  category           IncidentCategory
+  severity           IncidentSeverity
+  status             IncidentStatus   @default(reported)
+  title              String
+  description        String?
+  reporterPhone      String           @map("reporter_phone")
+  anonymous          Boolean          @default(false)
+  discreet           Boolean          @default(false)
+  latitude           Float
+  longitude          Float
+  accuracyMeters     Float?           @map("accuracy_meters")
+  locationRecordedAt DateTime?        @map("location_recorded_at") @db.Timestamptz(3)
+  lastLatitude       Float?           @map("last_latitude")
+  lastLongitude      Float?           @map("last_longitude")
+  lastAccuracyMeters Float?           @map("last_accuracy_meters")
+  lastLocationAt     DateTime?        @map("last_location_at") @db.Timestamptz(3)
+  geom               Unsupported("geography(Point,4326)")?
+  addressText        String?          @map("address_text")
+  isSimulated        Boolean          @default(true) @map("is_simulated")
+  acknowledgedAt     DateTime?        @map("acknowledged_at") @db.Timestamptz(3)
+  resolvedAt         DateTime?        @map("resolved_at") @db.Timestamptz(3)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant        Tenant                  @relation(fields: [tenantId], references: [id])
+  command       PoliceCommand?          @relation(fields: [commandId], references: [id])
+  station       PoliceStation?          @relation(fields: [stationId], references: [id])
+  currentUnit   ResponseUnit?           @relation("IncidentCurrentUnit", fields: [currentUnitId], references: [id])
+  reporter      User?                   @relation("IncidentReporter", fields: [reporterUserId], references: [id])
+  statusHistory IncidentStatusHistory[]
+  assignments   IncidentAssignment[]
+  locations     CitizenLocationUpdate[]
+  notes         IncidentNote[]
+  notifications Notification[]
+
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, stationId])
+  @@index([commandId])
+  @@index([currentUnitId])
+  @@index([reporterUserId])
+  @@map("incidents")
+}
+
+model IncidentNote {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  incidentId   String   @map("incident_id") @db.Uuid
+  authorUserId String   @map("author_user_id") @db.Uuid
+  body         String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  author   User     @relation(fields: [authorUserId], references: [id])
+
+  @@index([incidentId, createdAt])
+  @@index([tenantId])
+  @@map("incident_notes")
+}
+
+model IncidentStatusHistory {
+  id          String          @id @default(uuid()) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  incidentId  String          @map("incident_id") @db.Uuid
+  fromStatus  IncidentStatus? @map("from_status")
+  toStatus    IncidentStatus  @map("to_status")
+  actorUserId String?         @map("actor_user_id") @db.Uuid
+  note        String?
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  actor    User?    @relation(fields: [actorUserId], references: [id])
+
+  @@index([incidentId, createdAt])
+  @@index([tenantId])
+  @@map("incident_status_history")
+}
+
+model IncidentAssignment {
+  id              String           @id @default(uuid()) @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
+  incidentId      String           @map("incident_id") @db.Uuid
+  unitId          String           @map("unit_id") @db.Uuid
+  officerUserId   String?          @map("officer_user_id") @db.Uuid
+  assignedByUserId String          @map("assigned_by_user_id") @db.Uuid
+  status          AssignmentStatus @default(assigned)
+  note            String?
+  assignedAt      DateTime         @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  acceptedAt      DateTime?        @map("accepted_at") @db.Timestamptz(3)
+  completedAt     DateTime?        @map("completed_at") @db.Timestamptz(3)
+
+  incident   Incident     @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  unit       ResponseUnit @relation(fields: [unitId], references: [id])
+  officer    User?        @relation("AssignmentOfficer", fields: [officerUserId], references: [id])
+  assignedBy User         @relation("AssignmentAssigner", fields: [assignedByUserId], references: [id])
+
+  @@index([incidentId])
+  @@index([tenantId, unitId])
+  @@index([officerUserId])
+  @@map("incident_assignments")
+}
+
+model CitizenLocationUpdate {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  incidentId     String   @map("incident_id") @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  latitude       Float
+  longitude      Float
+  accuracyMeters Float?   @map("accuracy_meters")
+  recordedAt     DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id])
+
+  @@index([incidentId, recordedAt])
+  @@index([tenantId])
+  @@map("citizen_location_updates")
+}
+
+model Notification {
+  id          String              @id @default(uuid()) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  userId      String              @map("user_id") @db.Uuid
+  incidentId  String?             @map("incident_id") @db.Uuid
+  channel     NotificationChannel @default(in_app)
+  type        String
+  title       String
+  body        String
+  readAt         DateTime?                  @map("read_at") @db.Timestamptz(3)
+  deliveredAt    DateTime?                  @map("delivered_at") @db.Timestamptz(3)
+  deliveryStatus NotificationDeliveryStatus @default(queued) @map("delivery_status")
+  failureReason  String?                    @map("failure_reason")
+  metadata       Json                       @default("{}")
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incident Incident? @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt, createdAt])
+  @@index([tenantId, deliveryStatus])
+  @@map("notifications")
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String?  @map("tenant_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  metadata    Json     @default("{}")
+  ip          String?
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+  actor  User?   @relation(fields: [actorUserId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model EmergencyContact {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  tenantId     String?  @map("tenant_id") @db.Uuid
+  name         String
+  phone        String
+  relationship String
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@index([userId])
+  @@map("emergency_contacts")
+}
+
+model PlatformConfig {
+  id                 String   @id @default("platform")
+  maintenanceMessage String   @default("") @map("maintenance_message")
+  supportContact     String   @default("") @map("support_contact")
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("platform_config")
+}

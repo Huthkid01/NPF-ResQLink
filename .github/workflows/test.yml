@@ -1,0 +1,28 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://resqlink:resqlink@127.0.0.1:1/resqlink?connect_timeout=1
+      REDIS_URL: redis://127.0.0.1:1
+      JWT_ACCESS_SECRET: ci-only-access-secret-change-me-32
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-change-me-32
+      COOKIE_SECRET: ci-only-cookie-secret-change-me-32chars
+      COOKIE_SECURE: "false"
+      SIMULATION_MODE: "true"
+      WORKER_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
